@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <title>BFS Pathfinding Visualization</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+        }
+
+        canvas {
+            border: 2px solid #333;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>BFS Pathfinding</h1>
+    <div style="margin-bottom: 10px;">
+        <button id="setStart">Set Start (Green)</button>
+        <button id="setGoal">Set Goal (Red)</button>
+        <button id="toggleWall">Toggle Walls (Click cells)</button>
+    </div>
+    <canvas id="grid" width="600" height="600"></canvas>
+    <button id="findPath" style="margin-top: 20px; padding: 10px 20px; font-size: 16px;">Find Path</button>
+
+    <script type="module">
+        // Import the WASM module
+        import init, { bfs } from './pkg/robot_pathfinding.js';
+
+        // Wait for WASM to initialize
+        await init();
+
+        // Get the canvas and its 2D drawing context
+        const canvas = document.getElementById('grid');
+        const ctx = canvas.getContext('2d');
+
+        const width = 10;  // Let's make it bigger for more interesting grids
+        const height = 10;
+
+        // Initialize grid - all walkable initially
+        const gridData = new Array(width * height).fill(1);
+
+        // Track what mode we're in
+        let mode = 'wall';  // 'wall', 'start', or 'goal'
+        let startX = 0, startY = 0;
+        let goalX = 9, goalY = 9;
+
+
+
+        // Calculate cell size based on canvas dimensions
+        const cellSize = canvas.width / width;
+
+        // Function to draw the entire grid
+        function drawGrid() {
+            // Loop through each row
+            for (let y = 0; y < height; y++) {
+                // Loop through each column
+                for (let x = 0; x < width; x++) {
+                    // Calculate the index in the flat array
+                    const index = y * width + x;
+                    // Get the cell value (0 or 1)
+                    const isWalkable = gridData[index] === 1;
+
+                    // Set color based on cell type
+                    if (x === startX && y === startY) {
+                        ctx.fillStyle = 'green';  // Start cell
+                    } else if (x === goalX && y === goalY) {
+                        ctx.fillStyle = 'red';    // Goal cell
+                    } else if (isWalkable) {
+                        ctx.fillStyle = 'white';  // Walkable cell
+                    } else {
+                        ctx.fillStyle = '#333';   // Blocked cell
+                    }
+
+                    // Draw the cell as a rectangle
+                    ctx.fillRect(x * cellSize, y * cellSize, cellSize, cellSize);
+
+                    // Draw grid lines (borders around each cell)
+                    ctx.strokeStyle = '#ccc';
+                    ctx.strokeRect(x * cellSize, y * cellSize, cellSize, cellSize);
+                }
+            }
+        }
+
+        // Function to draw the path
+        function drawPath(pathArray) {
+            // If no path exists, show message
+            if (pathArray.length === 0) {
+                console.log('No path found!');
+                return;
+            }
+
+            // Set up path drawing style
+            ctx.strokeStyle = 'blue';
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            // Start drawing the path
+            ctx.beginPath();
+
+            // Loop through path coordinates (they come in pairs: x, y, x, y, ...)
+            for (let i = 0; i < pathArray.length; i += 2) {
+                const x = pathArray[i];
+                const y = pathArray[i + 1];
+
+                // Calculate center of the cell
+                const centerX = x * cellSize + cellSize / 2;
+                const centerY = y * cellSize + cellSize / 2;
+
+                // Move to first point, then draw lines to subsequent points
+                if (i === 0) {
+                    ctx.moveTo(centerX, centerY);
+                } else {
+                    ctx.lineTo(centerX, centerY);
+                }
+            }
+
+            // Actually draw the path on the canvas
+            ctx.stroke();
+        }
+
+        // Handle canvas clicks
+        canvas.addEventListener('click', function (event) {
+            // Get click position relative to canvas
+            const rect = canvas.getBoundingClientRect();
+            const clickX = event.clientX - rect.left;
+            const clickY = event.clientY - rect.top;
+
+            // Convert to grid coordinates
+            const gridX = Math.floor(clickX / cellSize);
+            const gridY = Math.floor(clickY / cellSize);
+
+            // Handle based on current mode
+            if (mode === 'start') {
+                startX = gridX;
+                startY = gridY;
+                mode = 'wall';  // Go back to wall mode
+            } else if (mode === 'goal') {
+                goalX = gridX;
+                goalY = gridY;
+                mode = 'wall';  // Go back to wall mode
+            } else if (mode === 'wall') {
+                // Toggle the cell
+                const index = gridY * width + gridX;
+                gridData[index] = gridData[index] === 1 ? 0 : 1;
+            }
+
+            // Redraw the grid
+            drawGrid();
+        });
+
+        // Button event listeners
+        document.getElementById('setStart').addEventListener('click', function () {
+            mode = 'start';
+            alert('Click on the grid to set the start position');
+        });
+
+        document.getElementById('setGoal').addEventListener('click', function () {
+            mode = 'goal';
+            alert('Click on the grid to set the goal position');
+        });
+
+        document.getElementById('toggleWall').addEventListener('click', function () {
+            mode = 'wall';
+        });
+
+        document.getElementById('findPath').addEventListener('click', function () {
+            // Redraw grid (clears any previous path)
+            drawGrid();
+
+            // Run BFS
+            const pathArray = bfs(
+                new Uint8Array(gridData),
+                width,
+                height,
+                startX,
+                startY,
+                goalX,
+                goalY
+            );
+
+            // Draw the path
+            drawPath(pathArray);
+        });
+
+        // Main execution:
+        // 1. Draw the grid
+        drawGrid();
+
+        // 2. Run BFS to find the path
+        const pathArray = bfs(
+            new Uint8Array(gridData),  // Convert to typed array for WASM
+            width,
+            height,
+            startX,
+            startY,
+            goalX,
+            goalY
+        );
+
+        // 2. Add click event listener to the button
+        document.getElementById('findPath').addEventListener('click', function () {
+            // Clear the canvas and redraw the grid
+            drawGrid();
+
+            // Run BFS to find the path
+            const pathArray = bfs(
+                new Uint8Array(gridData),
+                width,
+                height,
+                startX,
+                startY,
+                goalX,
+                goalY
+            );
+
+            // Draw the path
+            drawPath(pathArray);
+
+            // Log to console
+            console.log('Path found:', pathArray);
+        });
+
+        // 4. Log the path to console for debugging
+        console.log('Path found:', pathArray);
+    </script>
+    </script>
+</body>
+
+</html>

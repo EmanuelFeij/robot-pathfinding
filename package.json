@@ -1,0 +1,11 @@
+{
+    "name": "robot-pathfinding",
+    "version": "0.1.0",
+    "description": "Robot pathfinding with Rust and WebAssembly",
+    "scripts": {
+        "build": "wasm-pack build --target web --out-dir www/pkg",
+        "start": "cd www && python3 -m http.server 8000",
+        "dev": "npm run build && npm run start"
+    },
+    "devDependencies": {}
+}
